@@ -20,7 +20,17 @@
 </p>
 
 <p align="center">
-  <img src="assets/landing.png" alt="The CentipedeClassifier landing page" width="900">
+  <a href="https://centipedeclassifier.vercel.app"><b>Live demo</b></a> ·
+  <a href="#using-the-app">Use it</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#results">Results</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="report/CentipedeClassifier_Report.pdf">Report</a> ·
+  <a href="report/CentipedeClassifier_Slides.pdf">Slides</a>
+</p>
+
+<p align="center">
+  <a href="https://centipedeclassifier.vercel.app"><img src="assets/landing.png" alt="The CentipedeClassifier landing page" width="900"></a>
 </p>
 
 ## What it does
@@ -29,9 +39,69 @@ A mass spectrum is a fingerprint of the pieces a molecule breaks into. Centipede
 
 Only a minority of the library could be labeled, so the model learns from both labeled and unlabeled spectra with **self-training**, a semi-supervised method.
 
+## Using the app
+
+Open **[centipedeclassifier.vercel.app](https://centipedeclassifier.vercel.app)** and go to **Classify**. The model may take up to a minute to wake up on the first visit.
+
+1. **Pick a model.** The recommended one (self-training) is selected.
+2. **Give it a compound.** Either press **Load from library**, or type the precursor m/z ([M+H]⁺, from 50 to below 650) and paste the LOW, MID and HIGH peak lists, one `m/z intensity` pair per line.
+3. **Press Classify.** You get the class, the family and the confidence, or "uncertain" when the confidence is under the model's threshold.
+
+<p align="center">
+  <img src="assets/classify.png" alt="A prediction on the Classify page: opioid, nitazene family, with the class probabilities" width="780">
+</p>
+
+The other pages let you look around the data:
+
+| Page | What is there |
+|---|---|
+| **Library** | All 1,570 compounds, searchable, each with its spectra and 2D/3D structure |
+| **Map** | Every compound placed by the similarity of its spectrum |
+| **Results** | The tables and figures behind the scores |
+| **Science** | Each step of the method, with interactive figures |
+
+<p align="center">
+  <img src="docs/images/app-compound.png" alt="The library page of fentanyl: cleaned HIGH spectrum and 3D structure" width="49%">
+  <img src="docs/images/app-map.png" alt="The map: compounds coloured by class, unlabeled ones in grey" width="49%">
+</p>
+
+## How it works
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/pipeline-light.svg">
+    <img src="docs/images/pipeline-dark.svg" alt="Pipeline: three spectra and the precursor m/z are cleaned, turned into 3,929 features, classified by self-training into 19 families and 7 classes, with an option to abstain" width="900">
+  </picture>
+</p>
+
+| Feature group | Features |
+|---|---|
+| Spectra: three levels of 650 one-unit m/z bins, and the precursor m/z | 1,951 |
+| A. Mass defect, nitrogen rule, Kendrick defect, fragment defect | 6 |
+| B. Candidate molecular formula from the precursor mass (weighted atom counts, double-bond equivalents) | 10 |
+| C. Neutral losses (precursor m/z minus fragment m/z), three levels of 650 bins | 1,950 |
+| D. Spectrum summaries (peak count, base peak, share above half the precursor, intact ion) | 12 |
+
+<p align="center">
+  <img src="assets/science.png" alt="The cleaning stepper on the Science page" width="780">
+</p>
+
+## Architecture
+
+The notebooks do the training once; the app only loads what they produced.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/architecture-light.svg">
+    <img src="docs/images/architecture-dark.svg" alt="Architecture: notebooks produce models and tables, an export script prepares the app data, a FastAPI backend serves predictions to a Next.js frontend" width="900">
+  </picture>
+</p>
+
+`app/backend/features.py` repeats the cleaning and feature steps of notebooks 01 and 02 with numpy, so a pasted spectrum is turned into the same 3,929 numbers the models were trained on. `scripts/check_app_features.py` checks this against the notebooks' matrix.
+
 ## Results
 
-Evaluated with grouped cross-validation (close structural relatives never straddle a split) and a holdout set scored once at the very end.
+Evaluated with grouped cross-validation (compounds are grouped by structural similarity and a group is never split) and a holdout set scored once at the very end.
 
 | | |
 |---|---|
@@ -52,31 +122,11 @@ The four semi-supervised methods that were compared (best setting of each, cross
 
 More labels help: the final model scores 0.48, 0.59, 0.72 and 0.81 with 10%, 20%, 50% and all of the training labels.
 
-## How it works
-
-```mermaid
-flowchart LR
-    A["Peak lists<br/>LOW · MID · HIGH<br/>+ precursor m/z"] --> B["Cleaning<br/>scale · denoise · top 200<br/>√ · unit length · 650 bins"]
-    B --> C["Exact-mass features<br/>mass defect · formula<br/>neutral losses · summaries"]
-    C --> D["3,929 features"]
-    D --> E["Self-training<br/>logistic regression<br/>labeled + unlabeled"]
-    E --> F["19 families<br/>→ 7 classes<br/>+ confidence"]
-```
-
-| Feature group | Features |
-|---|---|
-| Spectra: three levels of 650 one-unit m/z bins, and the precursor m/z | 1,951 |
-| A. Mass defect, nitrogen rule, Kendrick defect, fragment defect | 6 |
-| B. Candidate molecular formula from the precursor mass (weighted atom counts, double-bond equivalents) | 10 |
-| C. Neutral losses (precursor m/z minus fragment m/z), three levels of 650 bins | 1,950 |
-| D. Spectrum summaries (peak count, base peak, share above half the precursor, intact ion) | 12 |
-
-The Science page of the app walks through every step with interactive figures.
-
 <p align="center">
-  <img src="assets/science.png" alt="The cleaning stepper on the Science page" width="49%">
-  <img src="assets/classify.png" alt="A prediction on the Classify page" width="49%">
+  <img src="reports/figures/06_holdout_confusion.png" alt="Holdout confusion matrix over the seven classes" width="49%">
+  <img src="reports/figures/05_label_fractions.png" alt="Cross-validation score of the four methods with 10, 20, 50 and 100 percent of the labels" width="49%">
 </p>
+<p align="center"><sub>Left: holdout confusion matrix of the final model. Right: score of each method as labels are added.</sub></p>
 
 ## Evaluation protocol
 
@@ -101,14 +151,17 @@ The Results page of the app shows every table and figure behind these numbers.
 ## Repository
 
 ```
-notebooks/   01 prepare data · 02 exact-mass features · 03 labels · 04 split · 05 train and compare · 06 final model
-data/labels/ the hand-checked labels, the family-to-class table, the split
-models/      the four trained semi-supervised models (scikit-learn 1.5.2)
-reports/     tables/ and figures/ written by the notebooks
-scripts/     export_app_data.py (data for the app) · check_app_features.py (app features against the notebooks)
-app/backend  FastAPI service: loads the models, builds the same 3,929 features, serves predictions
-app/frontend Next.js app: landing page, classifier, library, map, results, science
-assets/      screenshots
+notebooks/    01 prepare data · 02 exact-mass features · 03 labels · 04 split · 05 train and compare · 06 final model
+data/labels/  the hand-checked labels, the family-to-class table, the split
+models/       the four trained semi-supervised models (scikit-learn 1.5.2)
+reports/      tables/ and figures/ written by the notebooks
+scripts/      export_app_data.py (data for the app) · check_app_features.py (app features against the notebooks)
+app/backend   FastAPI service: loads the models, builds the same 3,929 features, serves predictions
+app/frontend  Next.js app: landing page, classifier, library, map, results, science
+report/       project report and defence slides (PDF)
+assets/       app screenshots
+docs/images/  diagrams and screenshots used in this README
+render.yaml   Render blueprint for the backend
 ```
 
 ## Run it
@@ -143,3 +196,7 @@ The backend needs scikit-learn 1.5.2, the version that wrote the saved models. `
 Spectra and structures: [NIST DART-MS Forensics Database](https://catalog.data.gov/dataset/nist-dart-ms-forensics-database-is-cid) ("Locust" library, in-source CID). NIST is not affiliated with this project.
 
 A machine-learning mini project for the Machine Learning course at ESI-SBA, by [solxire](https://solxire.dev).
+
+## License
+
+The code is released under the [MIT License](LICENSE). The NIST data has its own terms, linked above.
