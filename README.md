@@ -197,6 +197,18 @@ Spectra and structures: [NIST DART-MS Forensics Database](https://catalog.data.g
 
 A machine-learning mini project for the Machine Learning course at ESI-SBA, by [solxire](https://solxire.dev).
 
+## Run the API with Docker
+
+The image holds the backend code and the trained models. It does not hold the NIST-derived data, so first create `app/backend/data/` with `scripts/export_app_data.py` (see the run steps in this README), then mount it:
+
+```bash
+docker run --rm -p 8000:8000 \
+  -v "$PWD/app/backend/data:/app/app/backend/data:ro" \
+  ghcr.io/solxire88/centipedeclassifier-api:1.0.0
+```
+
+The API is then at `http://localhost:8000` (`/health` to check it).
+
 ## License
 
 The code is released under the [MIT License](LICENSE). The NIST data has its own terms, linked above.
